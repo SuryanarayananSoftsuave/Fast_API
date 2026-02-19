@@ -10,4 +10,6 @@ class TokenModel(BaseModel):
 class FirstLogin(BaseModel):
     access_token: Optional[str] = Field(...)
     refresh_token: Optional[str] = Field(...)
+    created_at: Optional[datetime] = Field(...)
+    user_id: Optional[str] = Field(...)
     

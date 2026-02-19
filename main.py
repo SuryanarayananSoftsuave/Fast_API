@@ -1,3 +1,5 @@
+from routers.user import router as user_router
+from core.auth_route import router as auth_router
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from pymongo import MongoClient
@@ -23,6 +25,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+app.include_router(auth_router)
+app.include_router(user_router)
 
 @app.get("/")
 async def root():
