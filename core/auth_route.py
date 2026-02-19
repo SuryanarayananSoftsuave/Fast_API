@@ -1,5 +1,7 @@
 
-from core.token_model import TokenModel
+from fastapi.security import OAuth2PasswordBearer
+from core.token_model import TokenModel, FirstLogin
+from typing import Union
 from core.commonresponse import CommonResponse
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -15,27 +17,27 @@ router = APIRouter(
 
 oauth2schema = OAuth2PasswordBearer(tokenUrl="token")
 
-@router.post("/login", response_model=TokenModel)
+@router.post("/login", response_model=Union[TokenModel, FirstLogin])
 async def login( request: Request, form_data: OAuth2PasswordRequestForm = Depends()):
     try: 
         auth_service = AuthUtils(request)
-        user = auth_service.user_collection.find_one({"username": form_data.username})
+        user = await auth_service.user_collection.find_one({"username": form_data.username})
 
         if not user:
             return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication credentials")
         
-        if not auth_service.hasher.verify_password(form_data.password, user['password']):
+        if not auth_service.hasher.verify_password(form_data.password, user['hashed_password']):
             return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication credentials")
         
-        tokens = auth_service.create_tokens(user['_id'])
-        token_model = TokenModel(**tokens, created_at=datetime.now(timezone.utc))
+        tokens = await auth_service.create_tokens(user['_id'])
+        login_model = FirstLogin(**tokens, created_at=datetime.now(timezone.utc), user_id=user['_id'])
         
         return JSONResponse(
             status_code=status.HTTP_200_OK,
             content=CommonResponse(
-                status="200",
+                status="Success",
                 status_message="Login successful",
-                data=token_model
+                data=login_model
             ).model_dump()
         )
         
@@ -43,14 +45,14 @@ async def login( request: Request, form_data: OAuth2PasswordRequestForm = Depend
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=CommonResponse(
-                status="500",
+                status="Failed",
                 status_message=f"Something went wrong when login : {str(e)}"
             ).model_dump()
         )
 
 
 @router.post("/refresh", response_model=TokenModel)
-async def refresh_token(request: Request, token: str = Depends(oauth2schema)):
+async def token_refresh(request: Request, token: str = Depends(oauth2schema)):
     try: 
         auth_service = AuthUtils(request)
         payload = auth_service.verify_refresh_token(token)
@@ -64,8 +66,8 @@ async def refresh_token(request: Request, token: str = Depends(oauth2schema)):
         return JSONResponse(
             status_code=status.HTTP_200_OK,
             content=CommonResponse(
-                status="200",
-                status_message="Refresh token successful",
+                status="Sucesss",
+                status_message="Token refreshed successfully",
                 data=token_model
             ).model_dump()
         )
@@ -73,7 +75,7 @@ async def refresh_token(request: Request, token: str = Depends(oauth2schema)):
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=CommonResponse(
-                status="500",
-                status_message=f"Something went wrong when refresh token : {str(e)}"
+                status="Failed",
+                status_message=f"Something went wrong when token refresh: {str(e)}"
             ).model_dump()
         )
